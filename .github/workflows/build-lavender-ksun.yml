@@ -6,6 +6,7 @@ on:
       - back
     paths:
       - .github/workflows/build-lavender-ksun.yml
+      - .github/scripts/**
   workflow_dispatch:
 
 permissions:
@@ -23,6 +24,17 @@ jobs:
         with:
           ref: kernelsu-next-susfs
           fetch-depth: 1
+
+      - name: Checkout Lavender KPROBES compatibility script
+        uses: actions/checkout@v4
+        with:
+          ref: back
+          path: workflow-config
+          sparse-checkout: .github/scripts
+
+      - name: Apply KPROBES compatibility
+        run: |
+          python3 workflow-config/.github/scripts/patch_kernelsu_kprobes.py
 
       - name: Install build dependencies
         run: |
