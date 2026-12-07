@@ -37,14 +37,15 @@ jobs:
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- vendor/lavender-perf_defconfig
           scripts/config --file out/.config --enable KSU
+          scripts/config --file out/.config --enable MODULES
           scripts/config --file out/.config --enable KPROBES
           scripts/config --file out/.config --enable KSU_KPROBES_HOOK
           scripts/config --file out/.config --disable KSU_SUSFS
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           echo '--- Effective kernel configuration ---'
-          grep -E '^(CONFIG_(KSU|KSU_KPROBES_HOOK|KPROBES|HAVE_KPROBES|KPROBE_EVENTS|MACH_XIAOMI_LAVENDER|OVERLAY_FS|KSU_SUSFS)=|# CONFIG_KSU)' out/.config || true
-          for symbol in KSU KSU_KPROBES_HOOK MACH_XIAOMI_LAVENDER; do
+          grep -E '^(CONFIG_(MODULES|KSU|KSU_KPROBES_HOOK|KPROBES|HAVE_KPROBES|KPROBE_EVENTS|MACH_XIAOMI_LAVENDER|OVERLAY_FS|KSU_SUSFS)=|# CONFIG_(MODULES|KSU|KPROBES))' out/.config || true
+          for symbol in MODULES KPROBES KSU KSU_KPROBES_HOOK MACH_XIAOMI_LAVENDER; do
             if ! grep -qx "CONFIG_${symbol}=y" out/.config; then
               grep -E "^(CONFIG_${symbol}=|# CONFIG_${symbol} is not set)" out/.config || true
               echo "::error::Required config CONFIG_${symbol}=y was not enabled"
