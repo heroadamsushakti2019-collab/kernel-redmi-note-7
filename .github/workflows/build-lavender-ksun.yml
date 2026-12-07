@@ -1,0 +1,87 @@
+name: Build KernelSU-Next for Lavender
+
+on:
+  push:
+    branches:
+      - back
+    paths:
+      - .github/workflows/build-lavender-ksun.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Lavender kernel
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout KernelSU-Next Lavender source
+        uses: actions/checkout@v4
+        with:
+          ref: kernelsu-next-susfs
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential flex gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu libelf-dev libncurses-dev \
+            libssl-dev clang lld llvm python3 zip
+
+      - name: Configure Lavender with KernelSU-Next
+        run: |
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- vendor/lavender-perf_defconfig
+          scripts/config --file out/.config --enable KSU
+          scripts/config --file out/.config --enable KPROBES
+          scripts/config --file out/.config --enable KSU_KPROBES_HOOK
+          scripts/config --file out/.config --disable KSU_SUSFS
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          grep -qx 'CONFIG_KSU=y' out/.config
+          grep -qx 'CONFIG_KSU_KPROBES_HOOK=y' out/.config
+          grep -qx 'CONFIG_MACH_XIAOMI_LAVENDER=y' out/.config
+          ! grep -qx 'CONFIG_KSU_SUSFS=y' out/.config
+
+      - name: Build kernel and appended device trees
+        run: |
+          set -o pipefail
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image.gz-dtb \
+            2>&1 | tee build.log
+          test -s out/arch/arm64/boot/Image.gz-dtb
+
+      - name: Verify KernelSU-Next is in the image
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import zlib
+
+          image = pathlib.Path("out/arch/arm64/boot/Image.gz-dtb").read_bytes()
+          if not image.startswith(b"\x1f\x8b"):
+              raise SystemExit("Image.gz-dtb is not gzip-compressed")
+          decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+          kernel = decoder.decompress(image)
+          if b"KernelSU" not in kernel:
+              raise SystemExit("KernelSU strings were not found in the built kernel")
+          release = re.search(rb"Linux version [^\x00\r\n]{1,200}", kernel)
+          print(release.group().decode("ascii", "replace") if release else
+                "Kernel release string not found")
+          PY
+          sha256sum out/arch/arm64/boot/Image.gz-dtb
+
+      - name: Upload build-only artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lavender-kernelsu-next-build
+          if-no-files-found: error
+          path: |
+            out/arch/arm64/boot/Image.gz-dtb
+            out/.config
+            out/System.map
+            build.log
