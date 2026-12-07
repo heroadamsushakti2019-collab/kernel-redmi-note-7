@@ -42,10 +42,19 @@ jobs:
           scripts/config --file out/.config --disable KSU_SUSFS
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
-          grep -qx 'CONFIG_KSU=y' out/.config
-          grep -qx 'CONFIG_KSU_KPROBES_HOOK=y' out/.config
-          grep -qx 'CONFIG_MACH_XIAOMI_LAVENDER=y' out/.config
-          ! grep -qx 'CONFIG_KSU_SUSFS=y' out/.config
+          echo '--- Effective kernel configuration ---'
+          grep -E '^(CONFIG_(KSU|KSU_KPROBES_HOOK|KPROBES|HAVE_KPROBES|KPROBE_EVENTS|MACH_XIAOMI_LAVENDER|OVERLAY_FS|KSU_SUSFS)=|# CONFIG_KSU)' out/.config || true
+          for symbol in KSU KSU_KPROBES_HOOK MACH_XIAOMI_LAVENDER; do
+            if ! grep -qx "CONFIG_${symbol}=y" out/.config; then
+              grep -E "^(CONFIG_${symbol}=|# CONFIG_${symbol} is not set)" out/.config || true
+              echo "::error::Required config CONFIG_${symbol}=y was not enabled"
+              exit 1
+            fi
+          done
+          if grep -qx 'CONFIG_KSU_SUSFS=y' out/.config; then
+            echo '::error::KSU_SUSFS must remain disabled for this build'
+            exit 1
+          fi
 
       - name: Build kernel and appended device trees
         run: |
